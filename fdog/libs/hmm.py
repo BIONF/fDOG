@@ -139,7 +139,7 @@ def do_hmmsearch_with_reserve(
                   hits that do_hmmsearch returns
     reserve_hits: the other hits among the hitLimit best hits; they are
                   checked only if no hit within the window is accepted
-                  (used if --windowFallback is specified)
+                  (used if --checkLowerHits is specified)
     Both are sorted by decreasing score. The pHMM search is run only once.
     """
     all_hits = do_hmmsearch(

@@ -38,7 +38,7 @@ def reverse_check(hmm_hit, seed_ids, seqName, search_taxon, outpath,
     """ Reverse BLAST search of one pHMM hit against the reference proteome
     seed_ids: reference sequences that may serve as seed, in order of preference.
               Default (one seed): [first reference sequence of the core group].
-              With --matchedSeed: all reference sequences of the core group.
+              With --allRefCopies: all reference sequences of the core group.
     Return the seed ID the hit was accepted with, or None if it was rejected:
     (4a) the best BLAST hit is one of the seeds -> accepted with that seed
     (4b) otherwise (co-ortholog test): accepted with the first seed for which the
@@ -108,22 +108,22 @@ def hamstr(args):
         evalBlast, lowComplexityFilter,
         checkCoorthologsRefOff, rbh, rep,
         aligner, cpus, debug, silentOff, noCleanup,
-        seed_ids, windowFallback) = args
+        seed_ids, checkLowerHits) = args
     """ Ortholog search algorithm for a hmm core group agains a search taxon
     Implemented based on HaMStR https://doi.org/10.1186/1471-2148-9-157
     seed_ids: reference sequences that may serve as seed ([seed_id] by default,
-              all reference sequences of the core group with --matchedSeed)
-    windowFallback: if no hit within the score window is accepted, check the
-              other hits among the hitLimit best hits (--windowFallback)
+              all reference sequences of the core group with --allRefCopies)
+    checkLowerHits: if no hit within the score window is accepted, check the
+              lower-scoring hits among the hitLimit best hits (--checkLowerHits)
     Return (ortho_final, seed_info). seed_info records which seed was used for
     the reported ortholog(s), its position in seed_ids, and whether it was
-    found only by the fallback.
+    found only among the lower-scoring hits.
     """
     ### (0) Dict for storing candidate and final orthologs (key=id, value=seq)
     ortho_candi = {}
     candi_seed = {} # seed each accepted candidate was accepted with (key=id, value=seed id)
     ortho_final = {}
-    seed_info = {'search_taxon': search_taxon, 'seed': None, 'seed_rank': None, 'fallback': False}
+    seed_info = {'search_taxon': search_taxon, 'seed': None, 'seed_rank': None, 'lower_hit': False}
     ### (00) Parse input files
     hmm_file = '%s/%s/hmm_dir/%s.hmm' % (hmmpath, seqName, seqName)
     refspec_db = '%s/%s/%s' % (corepath, refspec, refspec)
@@ -148,11 +148,11 @@ def hamstr(args):
         + 'BLAST evalue cutoff: %s\n' % evalBlast
         + 'Blast low complexity filter: %s\n' % lowComplexityFilter
         + 'Turn off check for co-orthologs ref: %s\n' % checkCoorthologsRefOff
-        + 'Window fallback: %s\n' % windowFallback
+        + 'Check lower-scoring hits: %s\n' % checkLowerHits
         + 'Aligner: %s' % aligner)
 
     ### (1) Do hmmsearch for query hmm against search taxon fasta
-    if windowFallback == True:
+    if checkLowerHits == True:
         (hmm_hits, reserve_hits) = hmm_fn.do_hmmsearch_with_reserve(
             hmm_file, search_fa, evalHmmer, scoreCutoff, hitLimit, hmmScoreType, cpus, debug)
     else:
@@ -169,18 +169,18 @@ def hamstr(args):
             silentOff, 'WARNING: No HMM hit found!')
     else:
         ### (4) check reciprocity; first for the hits within the score window,
-        ### then (only with --windowFallback, and only if nothing was accepted)
-        ### for the other hits among the hitLimit best hits
+        ### then (only with --checkLowerHits, and only if nothing was accepted)
+        ### for the lower-scoring hits among the hitLimit best hits
         for phase, phase_hits in enumerate([hmm_hits, reserve_hits]):
             if phase == 1:
                 if len(ortho_candi) > 0 or len(phase_hits) == 0:
                     break
-                seed_info['fallback'] = True
+                seed_info['lower_hit'] = True
                 output_fn.print_stdout(
                     silentOff,
-                    'No hit within the score window accepted. Checking %s further hit(s)...'
+                    'No hit within the score window accepted. Checking %s lower-scoring hit(s)...'
                     % len(phase_hits))
-                output_fn.print_debug(debug, 'Further HMM hits (fallback)', phase_hits)
+                output_fn.print_debug(debug, 'Lower-scoring HMM hits', phase_hits)
             for hmm_hit in phase_hits:
                 accepted_seed = reverse_check(
                     hmm_hit, seed_ids, seqName, search_taxon, outpath,
@@ -200,7 +200,7 @@ def hamstr(args):
 
         ### (5) check co-ortholog if more than 1 HMM hits are accepted
         if len(ortho_candi) == 0:
-            seed_info['fallback'] = False
+            seed_info['lower_hit'] = False
             output_fn.print_stdout(
                 silentOff, 'WARNING: Reciprocity not fulfulled! No ortholog found!')
         else:
@@ -257,14 +257,14 @@ def hamstr(args):
     return(ortho_final, seed_info)
 
 
-def run_hamstr(args, matchedSeed = False, windowFallback = False, return_seed_info = False):
+def run_hamstr(args, allRefCopies = False, checkLowerHits = False, return_seed_info = False):
     """ Perform ortholog search based on hamstr approach
-    matchedSeed: accept a candidate whose best reverse BLAST hit is any of the
+    allRefCopies: accept a candidate whose best reverse BLAST hit is any of the
         reference sequences in the core group; that sequence is then the seed
         (only relevant if the reference species has several sequences in the
         core group, i.e. with --reuseCore)
-    windowFallback: if no hit within the score window is accepted, check the
-        other hits among the hitLimit best hits
+    checkLowerHits: if no hit within the score window is accepted, check the
+        lower-scoring hits among the hitLimit best hits
     return_seed_info: also return a list with one seed_info dict per search taxon
     """
 
@@ -278,7 +278,7 @@ def run_hamstr(args, matchedSeed = False, windowFallback = False, return_seed_in
     ### get ref seqID
     core_fa = '%s/%s/%s.fa' % (hmmpath, seqName, seqName)
     seed_id = prepare_fn.get_seed_id_from_fa(core_fa, refspec)
-    if matchedSeed == True:
+    if allRefCopies == True:
         seed_ids = prepare_fn.get_seed_ids_from_fa(core_fa, refspec)
     else:
         seed_ids = [seed_id]
@@ -302,7 +302,7 @@ def run_hamstr(args, matchedSeed = False, windowFallback = False, return_seed_in
                     evalBlast, lowComplexityFilter,
                     checkCoorthologsRefOff, rbh, rep,
                     aligner, cpus, debug, silentOff, noCleanup,
-                    seed_ids, windowFallback
+                    seed_ids, checkLowerHits
                 ])
             else:
                 ignored_taxa.append(search_taxon)
@@ -323,7 +323,7 @@ def run_hamstr(args, matchedSeed = False, windowFallback = False, return_seed_in
                     evalBlast, lowComplexityFilter,
                     checkCoorthologsRefOff, rbh, rep,
                     aligner, cpus, debug, silentOff, noCleanup,
-                    seed_ids, windowFallback
+                    seed_ids, checkLowerHits
                 ])
 
     ### do ortholog search
@@ -353,7 +353,7 @@ def run_hamstr(args, matchedSeed = False, windowFallback = False, return_seed_in
     # the seed written into the output (and used by FAS as the reference) is the
     # seed that the orthologs were accepted with. By default this is always the
     # first reference sequence. If different search taxa were accepted with
-    # different seeds (only possible with --matchedSeed), the first reference
+    # different seeds (only possible with --allRefCopies), the first reference
     # sequence is written and a warning is printed.
     used_seeds = []
     for info in seed_infos:

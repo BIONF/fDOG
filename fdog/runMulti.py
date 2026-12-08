@@ -113,7 +113,7 @@ def compile_core(core_options, other_options, seeds, inFol, cpus, outpath, silen
 
 
 def search_ortholog(options, seeds, inFol, outpath):
-    (orthoArgs, otherArgs, pathArgs, refspec, matchedSeed, windowFallback) = options
+    (orthoArgs, otherArgs, pathArgs, refspec, allRefCopies, checkLowerHits) = options
     (searchTaxa, cpus, debug, silentOff, noCleanup, force, append) = otherArgs
     ortho_runtime = []
     n = 1
@@ -125,9 +125,9 @@ def search_ortholog(options, seeds, inFol, outpath):
         if not os.path.exists('%s/%s.extended.fa' % (outpath, seqName)) or force == True:
             (hamstr_out, seed_infos) = ortho_fn.run_hamstr(
                 [seqName, refspec, pathArgs, orthoArgs, otherArgs],
-                matchedSeed = matchedSeed, windowFallback = windowFallback, return_seed_info = True)
+                allRefCopies = allRefCopies, checkLowerHits = checkLowerHits, return_seed_info = True)
             output_fn.write_hamstr(hamstr_out, outpath, seqName, force, append)
-            if matchedSeed or windowFallback:
+            if allRefCopies or checkLowerHits:
                 output_fn.write_seed_info(seed_infos, outpath, seqName, refspec, append)
             end = time.time()
             ortho_runtime.append('%s\t%s' % (seqName, '{:5.3f}s'.format(end - begin)))
@@ -154,12 +154,12 @@ def join_outputs(outpath, jobName, seeds, keep, silentOff):
                 os.remove(outpath + '/' + seqName + '.fa')
             if os.path.exists(os.getcwd() + '/' + seqName + '.fa'):
                 os.remove(os.getcwd() + '/' + seqName + '.fa')
-    # merge single seed_info.tsv files (written with --matchedSeed or --windowFallback)
+    # merge single seed_info.tsv files (written with --allRefCopies or --checkLowerHits)
     seed_info_files = ['%s/%s.seed_info.tsv' % (outpath, get_seed_name(seed)) for seed in seeds]
     seed_info_files = [f for f in seed_info_files if os.path.exists(f)]
     if len(seed_info_files) > 0:
         with open('%s/%s.seed_info.tsv' % (outpath, jobName), 'w') as seed_info_out:
-            seed_info_out.write('geneID\tsearchTaxon\trefspec\tseedID\tseedRank\tfallback\n')
+            seed_info_out.write('geneID\tsearchTaxon\trefspec\tseedID\tseedRank\tlowerHit\n')
             for f in seed_info_files:
                 with open(f) as fd:
                     seed_info_out.write(''.join(fd.readlines()[1:]))
@@ -243,9 +243,9 @@ def main():
                                 action='store', choices=['domain','sequence'], default='domain')
     ortho_options.add_argument('--scoreCutoff', help='Define the percent range of the hmms core of the best hit up to which a candidate of the hmmsearch will be subjected for further evaluation. Default: 10',
                                 action='store', default=10, type=int)
-    ortho_options.add_argument('--matchedSeed', help='Use with --reuseCore when the reference species has several sequences in the core group: a candidate is accepted if its best reverse BLAST hit is any of them, and that sequence is used as seed for the co-ortholog checks and in the output. The co-ortholog check (4b) tries the sequences in the order of the core group fasta file',
+    ortho_options.add_argument('--allRefCopies', help='Use all copies of the reference gene (with --reuseCore). If the reference species has several sequences (copies) in the core group, a candidate is accepted if its best reverse BLAST hit is any of these copies, and the copy it matched is used as seed for the co-ortholog checks and in the output. The co-ortholog check (4b) tries the copies in the order of the core group fasta file. Without this option only the first copy is used',
                                 action='store_true', default=False)
-    ortho_options.add_argument('--windowFallback', help='If no hit within the score window (--scoreCutoff) passes the reverse search, also check the other hits among the --hitLimit best hits',
+    ortho_options.add_argument('--checkLowerHits', help='Check lower-scoring hits. If none of the hits within the score window (--scoreCutoff) is confirmed as ortholog by the reverse search, also check the lower-scoring hits among the --hitLimit best hits. Orthologs found this way are marked with lowerHit = 1 in <jobName>.seed_info.tsv',
                                 action='store_true', default=False)
 
     fas_options = parser.add_argument_group('FAS options')
@@ -322,8 +322,8 @@ def main():
     hitLimit = args.hitLimit
     hmmScoreType = args.hmmScoreType
     scoreCutoff = args.scoreCutoff
-    matchedSeed = args.matchedSeed
-    windowFallback = args.windowFallback
+    allRefCopies = args.allRefCopies
+    checkLowerHits = args.checkLowerHits
 
     # fas arguments
     fasOff = args.fasOff
@@ -450,7 +450,7 @@ def main():
             orthoArgs = [checkCoorthologsRefOff, rbh, rep, evalBlast,
                         lowComplexityFilter, evalHmmer, hitLimit, hmmScoreType, scoreCutoff, aligner]
             otherArgs = [searchTaxa, cpus, debug, silentOff, noCleanup, force, append]
-            ortho_options = [orthoArgs, otherArgs, pathArgs, refspec, matchedSeed, windowFallback]
+            ortho_options = [orthoArgs, otherArgs, pathArgs, refspec, allRefCopies, checkLowerHits]
             ortho_runtime = search_ortholog(ortho_options, seeds, inFol, outpath)
             end = time.time()
             multi_ortho_time = '{:5.3f}'.format(end-start)

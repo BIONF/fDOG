@@ -168,7 +168,7 @@ def get_seed_id_from_fa(core_fa, refspec):
 def get_seed_ids_from_fa(core_fa, refspec):
     """ Get the IDs of ALL sequences of the reference species in the core
     ortholog fasta file, in the order in which they appear in the file
-    (used if --matchedSeed is specified together with --reuseCore).
+    (used if --allRefCopies is specified together with --reuseCore).
     The order of the file is the order in which the genes are tried as seed
     in the co-ortholog test (step 4b), i.e. the preferred gene comes first.
     """
