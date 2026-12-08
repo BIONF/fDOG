@@ -203,6 +203,7 @@ Mülbaier H, Arthen F, Tran V, Schaefer I, Balint M, Ebersberger I. 2026. Target
 - [Vinh Tran](https://github.com/trvinh)
 - [Hannah Muelbaier](https://github.com/HannahBioI)
 - [Holger Bergmann](https://github.com/holgerbgm)
+- [Krishna Bellamkonda](https://github.com/KrishnaBellamkonda711)
 
 # Contact
 For further support or bug reports please contact: ebersberger@bio.uni-frankfurt.de
